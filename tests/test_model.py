@@ -74,3 +74,14 @@ def test_most_confident_errors_are_errors(fitted, data):
 @parametrize_with_checks([KDEClassifier()])
 def test_sklearn_api(estimator, check):
     check(estimator)
+
+
+def test_compact_kernel_uses_priors_only_outside_all_class_supports():
+    model = KDEClassifier(kernel="tophat", bandwidth=0.25)
+    model.fit([[0.0], [3.0], [3.0], [3.0]], [0, 1, 1, 1])
+    samples = [[0.0], [100.0]]
+    expected = [[1.0, 0.0], [0.25, 0.75]]
+
+    np.testing.assert_allclose(model.predict_proba(samples), expected)
+    np.testing.assert_allclose(np.exp(model.predict_log_proba(samples)), expected)
+    np.testing.assert_array_equal(model.predict(samples), [0, 1])
