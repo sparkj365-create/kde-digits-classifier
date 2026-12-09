@@ -26,6 +26,8 @@ class KDEClassifier(ClassifierMixin, BaseEstimator):
         Kernel bandwidth shared by all classes.
     kernel : str
         Any kernel supported by ``sklearn.neighbors.KernelDensity``.
+        If a sample is outside the support of every class, predictions
+        fall back to the empirical class priors learned during fitting.
     """
 
     def __init__(self, bandwidth: float = 0.1, kernel: str = "gaussian"):
@@ -54,13 +56,19 @@ class KDEClassifier(ClassifierMixin, BaseEstimator):
             [m.score_samples(X) for m in self.models_]
         ) + self.log_priors_
 
+    def _class_scores(self, X) -> np.ndarray:
+        scores = self._joint_log_likelihood(X)
+        # A compact kernel can give a sample zero density under every class.
+        scores[np.isneginf(scores).all(axis=1)] = self.log_priors_
+        return scores
+
     def predict_log_proba(self, X) -> np.ndarray:
-        jll = self._joint_log_likelihood(X)
+        jll = self._class_scores(X)
         return jll - logsumexp(jll, axis=1, keepdims=True)
 
     def predict_proba(self, X) -> np.ndarray:
         return np.exp(self.predict_log_proba(X))
 
     def predict(self, X) -> np.ndarray:
-        jll = self._joint_log_likelihood(X)  # raises NotFittedError if unfitted
+        jll = self._class_scores(X)  # raises NotFittedError if unfitted
         return self.classes_[np.argmax(jll, axis=1)]
